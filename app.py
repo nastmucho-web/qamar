@@ -6,16 +6,15 @@ import pandas as pd
 import io
 
 st.set_page_config(
-    page_title="Manazel Project",
-    page_icon="🇲🇦",
+    page_title="Qamar 🌙",
+    page_icon="🌙",
     layout="wide"
 )
 
-# Constants for probability thresholds
+# الثوابت
 LOW_CONFIDENCE_THRESHOLD = 0.8
 HIGH_CONFIDENCE_THRESHOLD = 0.9
 
-# For the select box, we need a list of valid Hijri month names.
 HIJRI_MONTH_TO_NUMBER = {
     "Muharram": 1,
     "Safar": 2,
@@ -31,106 +30,164 @@ HIJRI_MONTH_TO_NUMBER = {
     "Dhu al-Hijjah": 12
 }
 
-# Get current date and convert to Hijri
 current_date = datetime.now()
-month_hijri = convert.Gregorian(current_date.year, current_date.month, 1).to_hijri()
+try:
+    month_hijri = convert.Gregorian(current_date.year, current_date.month, current_date.day).to_hijri()
+except:
+    # في حال وجود خطأ في التحويل نستخدم قيم افتراضية
+    class DefaultHijri: year=1447; month=1
+    month_hijri = DefaultHijri()
 
+# دالة مساعدة لتسمية الأيام بالعربية
+def get_arabic_day(date_obj):
+    days_ar = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+    return days_ar[date_obj.weekday()]
+
+# توليد التوقعات السنوية
 def generate_predictions_for_year(hijri_year):
     checker = MoroccanHilalChecker()
     predictions = []
-    
+
     for month_name in HIJRI_MONTH_TO_NUMBER.keys():
         try:
-            miladi_year, miladi_month, miladi_day, probability = checker.get_miladi_day_for_hilal(
+            y, m, d, prob = checker.get_miladi_day_for_hilal(
                 hijri_year,
                 month_name,
                 probability_threshold=HIGH_CONFIDENCE_THRESHOLD
             )
+
+            date_obj = datetime(y, m, d)
+            
+            # تصحيح خاص لعيد الأضحى في التقرير السنوي
+            if month_name == "Dhu al-Hijjah":
+                date_obj = date_obj + timedelta(days=9)
+                y, m, d = date_obj.year, date_obj.month, date_obj.day
+                event_name = "Eid al-Adha"
+            else:
+                event_name = f"1st of {month_name}"
+
             predictions.append({
-                'Hijri Month': month_name,
-                'Predicted Date': f"{miladi_year:04d}-{miladi_month:02d}-{miladi_day:02d}",
-                'Confidence': f"{probability * 100:.2f}%"
+                'الشهر الهجري': month_name,
+                'المناسبة': event_name,
+                'التاريخ المتوقع': f"{y:04d}-{m:02d}-{d:02d}",
+                'اليوم': get_arabic_day(date_obj),
+                'نسبة الثقة': f"{prob * 100:.2f}%"
             })
+
         except Exception as e:
             predictions.append({
-                'Hijri Month': month_name,
-                'Predicted Date': 'Error',
-                'Confidence': str(e)
+                'الشهر الهجري': month_name,
+                'المناسبة': 'Error',
+                'التاريخ المتوقع': 'Error',
+                'اليوم': '-',
+                'نسبة الثقة': str(e)
             })
-    
+
     return pd.DataFrame(predictions)
 
+# التطبيق الرئيسي
 def main():
-    st.title("🇲🇦 Manazel Project")
-    st.markdown( "مشروع منازل لتحديد بداية الشهر الهجري في المغرب انطلاقا من حتمالية رؤية الهلال. لا تنسونا من خالص دعائكم")
+    st.title("🌙 Qamar")
+    st.markdown("### 🔭 مرصد هلال المغرب بالذكاء الاصطناعي")
+
     st.markdown(
         """
-        This application allows you to select a Hijri year and month, then predicts the **first day** 
-        of that Hijri month based on a pretrained AI model that estimates the visibility of the hilal in Morocco.
+        هذا التطبيق يساعدك على توقع بداية الأشهر الهجرية والمناسبات الدينية في المغرب  
+        اعتماداً على نموذج ذكاء اصطناعي لرصد إمكانية رؤية الهلال.
         """
     )
-    st.info("Disclaimer : This is an AI prediction and not an official annoucement, please refer to the official authorities for the official date.")
 
-    # User inputs: Hijri year and month
-    hijri_year = st.number_input("Hijri Year", min_value=month_hijri.year, max_value=1600, value=month_hijri.year, step=1)
-    hijri_months = list(HIJRI_MONTH_TO_NUMBER.keys())
-    # Use a selectbox for a dropdown list of valid months
-    hijri_month_name = st.selectbox("Hijri Month", hijri_months, index=hijri_months.index(hijri_months[month_hijri.month-1]))
+    st.info("⚠️ هذه مجرد توقعات فلكية وليست إعلاناً رسمياً")
 
+    # المدخلات
+    col1, col2 = st.columns(2)
     
-    # Button to trigger computation for single month
-    if st.button("Predict the beginning of the month"):
-        checker = MoroccanHilalChecker()
-        try:
-            miladi_year, miladi_month, miladi_day, probability = checker.get_miladi_day_for_hilal(
-                hijri_year, 
-                hijri_month_name,
-                probability_threshold=LOW_CONFIDENCE_THRESHOLD
-            )
-            
-            if probability >= LOW_CONFIDENCE_THRESHOLD and probability < HIGH_CONFIDENCE_THRESHOLD:
-                next_year, next_month, next_day, next_probability = checker.get_miladi_day_for_hilal(
+    with col1:
+        hijri_year = st.number_input(
+            "📅 السنة الهجرية",
+            min_value=1300,
+            max_value=1600,
+            value=int(hijri_year_val if 'hijri_year_val' in locals() else 1447)
+        )
+
+    with col2:
+        hijri_months = list(HIJRI_MONTH_TO_NUMBER.keys())
+        hijri_month_name = st.selectbox(
+            "🌙 اختر الشهر الهجري",
+            hijri_months,
+            index=month_hijri.month - 1
+        )
+
+    # زر التوقع
+    if st.button("🔍 توقع بداية الشهر"):
+        with st.spinner("جاري الحساب..."):
+            checker = MoroccanHilalChecker()
+            try:
+                y, m, d, prob = checker.get_miladi_day_for_hilal(
                     hijri_year,
                     hijri_month_name,
-                    probability_threshold=HIGH_CONFIDENCE_THRESHOLD
+                    probability_threshold=LOW_CONFIDENCE_THRESHOLD
                 )
+
+                date_obj = datetime(y, m, d)
                 
-                st.warning(
-                    f''' ⚠️ This month is tricky! The model predicts {miladi_year:04d}-{miladi_month:02d}-{miladi_day:02d} 
-                    with {probability * 100:.2f}% confidence.
-                    \nDepending on the moroccan historical confidence rates, consider the next day 
-                    ({next_year:04d}-{next_month:02d}-{next_day:02d}) with {next_probability * 100:.2f}% confidence.'''
-                )
-            else:
-                st.success(
-                    f"The predicted date for the first {hijri_month_name} {hijri_year} is ➡️ "
-                    f"{miladi_year:04d}-{miladi_month:02d}-{miladi_day:02d}, with a confidence of {probability * 100:.2f}%"
-                )
-        except ValueError as ve:
-            st.error(f"ValueError: {ve}")
-        except RuntimeError as re:
-            st.error(f"RuntimeError: {re}")
-        except Exception as e:
-            st.error(f"An unexpected error occurred: {e}")
-    
-    # Add download button for all months
-    if st.button("Download Predictions for All Months For This Year"):
-        with st.spinner("Generating predictions for all months..."):
+                # إضافة تنبيه خاص لعيد الأضحى
+                is_adha = (hijri_month_name == "Dhu al-Hijjah")
+                if is_adha:
+                    date_obj = date_obj + timedelta(days=9)
+                    y, m, d = date_obj.year, date_obj.month, date_obj.day
+
+                day_name = get_arabic_day(date_obj)
+
+                if LOW_CONFIDENCE_THRESHOLD <= prob < HIGH_CONFIDENCE_THRESHOLD:
+                    ny, nm, nd, np = checker.get_miladi_day_for_hilal(
+                        hijri_year,
+                        hijri_month_name,
+                        probability_threshold=HIGH_CONFIDENCE_THRESHOLD
+                    )
+                    
+                    next_date_obj = datetime(ny, nm, nd)
+                    if is_adha: next_date_obj = next_date_obj + timedelta(days=9)
+                    
+                    st.warning(
+                        f"""
+                        ⚠️ **النتيجة غير مؤكدة تماماً:**
+                        
+                        * **الاحتمال الأول:** {get_arabic_day(date_obj)} {date_obj.strftime('%d/%m/%Y')} (ثقة: {prob * 100:.2f}%)
+                        * **الاحتمال الثاني:** {get_arabic_day(next_date_obj)} {next_date_obj.strftime('%d/%m/%Y')} (ثقة: {np * 100:.2f}%)
+                        """
+                    )
+                else:
+                    label = "عيد الأضحى" if is_adha else f"بداية {hijri_month_name}"
+                    st.success(
+                        f"""
+                        ✅ **النتيجة المتوقعة لـ {label} لعام {hijri_year}:**
+                        
+                        ➡️ **يوم {day_name} الموافق لـ {d:02d}/{m:02d}/{y:04d}**
+                        
+                        📊 نسبة الثقة: {prob * 100:.2f}%
+                        """
+                    )
+
+            except Exception as e:
+                st.error(f"❌ وقع خطأ في الحسابات: {e}")
+
+    # التحميل
+    st.markdown("---")
+    if st.button("📥 تحميل جميع التوقعات السنوية"):
+        with st.spinner("جاري معالجة البيانات..."):
             df = generate_predictions_for_year(hijri_year)
-            
-            # Create Excel file in memory
             output = io.BytesIO()
+            # استخدام ExcelWriter مع xlsxwriter
             with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
-                df.to_excel(writer, sheet_name='Predictions', index=False)
+                df.to_excel(writer, sheet_name='التوقعات', index=False)
             
-            # Create download button
             st.download_button(
-                label="Download Excel File",
+                label="⬇️ تحميل ملف Excel",
                 data=output.getvalue(),
-                file_name=f"hilal_predictions_{hijri_year}.xlsx",
+                file_name=f"qamar_predictions_{hijri_year}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             )
-
 
 if __name__ == "__main__":
     main()

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 import io
 
+# إعداد الصفحة مع جعل الاتجاه يدعم العربية (بشكل غير مباشر عبر التنسيق)
 st.set_page_config(
     page_title="Qamar 🌙",
     page_icon="🌙",
@@ -30,13 +31,13 @@ HIJRI_MONTH_TO_NUMBER = {
     "Dhu al-Hijjah": 12
 }
 
+# الحصول على السنة الهجرية الحالية بشكل آمن
 current_date = datetime.now()
 try:
     month_hijri = convert.Gregorian(current_date.year, current_date.month, current_date.day).to_hijri()
+    current_year = month_hijri.year
 except:
-    # في حال وجود خطأ في التحويل نستخدم قيم افتراضية
-    class DefaultHijri: year=1447; month=1
-    month_hijri = DefaultHijri()
+    current_year = 1447
 
 # دالة مساعدة لتسمية الأيام بالعربية
 def get_arabic_day(date_obj):
@@ -58,18 +59,18 @@ def generate_predictions_for_year(hijri_year):
 
             date_obj = datetime(y, m, d)
             
-            # تصحيح خاص لعيد الأضحى في التقرير السنوي
+            # تصحيح خاص لعيد الأضحى (10 ذي الحجة)
             if month_name == "Dhu al-Hijjah":
                 date_obj = date_obj + timedelta(days=9)
                 y, m, d = date_obj.year, date_obj.month, date_obj.day
-                event_name = "Eid al-Adha"
+                event_name = "عيد الأضحى المبارك"
             else:
-                event_name = f"1st of {month_name}"
+                event_name = f"غرة شهر {month_name}"
 
             predictions.append({
                 'الشهر الهجري': month_name,
                 'المناسبة': event_name,
-                'التاريخ المتوقع': f"{y:04d}-{m:02d}-{d:02d}",
+                'التاريخ المتوقع': f"{d:02d}/{m:02d}/{y:04d}",
                 'اليوم': get_arabic_day(date_obj),
                 'نسبة الثقة': f"{prob * 100:.2f}%"
             })
@@ -77,8 +78,8 @@ def generate_predictions_for_year(hijri_year):
         except Exception as e:
             predictions.append({
                 'الشهر الهجري': month_name,
-                'المناسبة': 'Error',
-                'التاريخ المتوقع': 'Error',
+                'المناسبة': 'خطأ في الحساب',
+                'التاريخ المتوقع': '-',
                 'اليوم': '-',
                 'نسبة الثقة': str(e)
             })
@@ -87,7 +88,15 @@ def generate_predictions_for_year(hijri_year):
 
 # التطبيق الرئيسي
 def main():
-    st.title("🌙 Qamar")
+    # تنسيق CSS بسيط لجعل النصوص من اليمين لليسار
+    st.markdown("""
+        <style>
+        .main { text-align: right; direction: rtl; }
+        div.stButton > button:first-child { width: 100%; }
+        </style>
+    """, unsafe_allow_whitespace=True)
+
+    st.title("🌙 تطبيق قمر")
     st.markdown("### 🔭 مرصد هلال المغرب بالذكاء الاصطناعي")
 
     st.markdown(
@@ -97,9 +106,9 @@ def main():
         """
     )
 
-    st.info("⚠️ هذه مجرد توقعات فلكية وليست إعلاناً رسمياً")
+    st.info("⚠️ هذه مجرد توقعات فلكية مبنية على معايير رؤية الهلال بالمغرب وليست إعلاناً رسمياً")
 
-    # المدخلات
+    # المدخلات في أعمدة
     col1, col2 = st.columns(2)
     
     with col1:
@@ -107,20 +116,20 @@ def main():
             "📅 السنة الهجرية",
             min_value=1300,
             max_value=1600,
-            value=int(hijri_year_val if 'hijri_year_val' in locals() else 1447)
+            value=current_year
         )
 
     with col2:
         hijri_months = list(HIJRI_MONTH_TO_NUMBER.keys())
         hijri_month_name = st.selectbox(
-            "🌙 اختر الشهر الهجري",
+            "🌙 اختر الشهر الهجري لبدايته أو مناسبته",
             hijri_months,
-            index=month_hijri.month - 1
+            index=8 # افتراضياً على رمضان
         )
 
     # زر التوقع
-    if st.button("🔍 توقع بداية الشهر"):
-        with st.spinner("جاري الحساب..."):
+    if st.button("🔍 عرض التوقعات"):
+        with st.spinner("جاري حساب رؤية الهلال..."):
             checker = MoroccanHilalChecker()
             try:
                 y, m, d, prob = checker.get_miladi_day_for_hilal(
@@ -130,9 +139,8 @@ def main():
                 )
 
                 date_obj = datetime(y, m, d)
-                
-                # إضافة تنبيه خاص لعيد الأضحى
                 is_adha = (hijri_month_name == "Dhu al-Hijjah")
+                
                 if is_adha:
                     date_obj = date_obj + timedelta(days=9)
                     y, m, d = date_obj.year, date_obj.month, date_obj.day
@@ -145,45 +153,44 @@ def main():
                         hijri_month_name,
                         probability_threshold=HIGH_CONFIDENCE_THRESHOLD
                     )
-                    
                     next_date_obj = datetime(ny, nm, nd)
                     if is_adha: next_date_obj = next_date_obj + timedelta(days=9)
                     
                     st.warning(
                         f"""
-                        ⚠️ **النتيجة غير مؤكدة تماماً:**
+                        ⚠️ **النتائج تحتمل تاريخين (الرؤية غير واضحة تماماً):**
                         
-                        * **الاحتمال الأول:** {get_arabic_day(date_obj)} {date_obj.strftime('%d/%m/%Y')} (ثقة: {prob * 100:.2f}%)
-                        * **الاحتمال الثاني:** {get_arabic_day(next_date_obj)} {next_date_obj.strftime('%d/%m/%Y')} (ثقة: {np * 100:.2f}%)
+                        1️⃣ **الاحتمال الأول:** يوم {get_arabic_day(date_obj)} {d:02d}/{m:02d}/{y:04d} (ثقة: {prob * 100:.1f}%)  
+                        2️⃣ **الاحتمال الثاني:** يوم {get_arabic_day(next_date_obj)} {next_date_obj.day:02d}/{next_date_obj.month:02d}/{next_date_obj.year:04d} (ثقة: {np * 100:.1f}%)
                         """
                     )
                 else:
-                    label = "عيد الأضحى" if is_adha else f"بداية {hijri_month_name}"
+                    label = "عيد الأضحى المبارك" if is_adha else f"غرة شهر {hijri_month_name}"
                     st.success(
                         f"""
-                        ✅ **النتيجة المتوقعة لـ {label} لعام {hijri_year}:**
+                        ✅ **التوقع لـ {label} لعام {hijri_year}:**
                         
                         ➡️ **يوم {day_name} الموافق لـ {d:02d}/{m:02d}/{y:04d}**
                         
-                        📊 نسبة الثقة: {prob * 100:.2f}%
+                        📊 نسبة الثقة في الرؤية: {prob * 100:.2f}%
                         """
                     )
 
             except Exception as e:
-                st.error(f"❌ وقع خطأ في الحسابات: {e}")
+                st.error(f"❌ تعذر الحساب لهذه السنة: {e}")
 
-    # التحميل
+    # تحميل التقارير
     st.markdown("---")
-    if st.button("📥 تحميل جميع التوقعات السنوية"):
-        with st.spinner("جاري معالجة البيانات..."):
+    st.subheader("📥 استخراج تقرير سنوي")
+    if st.button("توليد ملف Excel لجميع شهور السنة"):
+        with st.spinner("جاري تحضير البيانات..."):
             df = generate_predictions_for_year(hijri_year)
             output = io.BytesIO()
-            # استخدام ExcelWriter مع xlsxwriter
             with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
-                df.to_excel(writer, sheet_name='التوقعات', index=False)
+                df.to_excel(writer, sheet_name='توقعات قمر', index=False)
             
             st.download_button(
-                label="⬇️ تحميل ملف Excel",
+                label="⬇️ تحميل التوقعات (Excel)",
                 data=output.getvalue(),
                 file_name=f"qamar_predictions_{hijri_year}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

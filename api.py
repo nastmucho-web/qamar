@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 app = FastAPI(title="Qamar API 🌙")
 
-# 🌍 CORS - ضروري لضمان اتصال تطبيق Flutter بالسيرفر دون قيود
+# 🌍 CORS - ضروري لضمان اتصال تطبيق Flutter و Streamlit بالسيرفر
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -14,7 +14,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# تعريف الـ Checker خارج الدوال لتحسين الأداء (يبقى في الذاكرة)
+# تعريف الـ Checker خارج الدوال لتحسين الأداء
 checker = MoroccanHilalChecker()
 
 CITIES = ["Ceuta", "Tangier", "Lagouira", "Laayoune", "Figuig", "Oujda", "Rabat", "Casablanca"]
@@ -33,11 +33,11 @@ def predict(
     if city not in CITIES:
         raise HTTPException(status_code=400, detail=f"City not supported. Use: {CITIES}")
 
-    # 2. تحويل النوع إلى الشهر المقابل مع الرسالة المناسبة
+    # 2. تحويل النوع إلى الشهر المقابل مع الرسالة المختصرة (التنسيق الجمالي سيتم في Flutter)
     mapping = {
-        "ramadan": ("Ramadan", "أول أيام رمضان سيكون يوم"),
-        "fitr": ("Shawwal", "عيد الفطر سيكون يوم"),
-        "adha": ("Dhu al-Hijjah", "عيد الأضحى سيكون يوم")
+        "ramadan": ("Ramadan", "أول أيام رمضان"),
+        "fitr": ("Shawwal", "أول أيام عيد الفطر"),
+        "adha": ("Dhu al-Hijjah", "أول أيام عيد الأضحى")
     }
 
     if type not in mapping:
@@ -46,7 +46,8 @@ def predict(
     month_name, label = mapping[type]
 
     try:
-        # 3. توقع تاريخ غرة الشهر (1 في الشهر الهجري)
+        # 3. توقع تاريخ غرة الشهر
+        # نستخدم عتبة 0.8 للحصول على أفضل توقع أولي
         y, m, d, prob = checker.get_miladi_day_for_hilal(
             year, 
             month_name, 
@@ -64,14 +65,12 @@ def predict(
         days_ar = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
         day_name = days_ar[date_obj.weekday()]
         
-        # تنسيق التاريخ النهائي
-        date_str = f"{y}-{m:02d}-{d:02d}"
+        # تنسيق التاريخ النهائي للعرض
+        display_date = f"{d:02d}/{m:02d}/{y:04d}"
         
-        # تحديد مستوى الثقة
-        confidence = "high" if prob >= 0.9 else "medium" if prob >= 0.8 else "low"
-
-        # 6. الرد النهائي (تم إضافة حقل result ليتوافق مع كود Flutter لديك)
-        full_message = f"{label} {day_name} {d}/{m}/{y}\nوالله أعلى وأعلم"
+        # 6. صياغة الرسالة النهائية (بشكل نظيف لضمان عدم التبعثر)
+        # جعلنا النص عبارة عن سطرين فقط ليقوم Flutter بتغليفها بشكل جميل
+        full_message = f"{label} لعام {year} هـ\nيوم {day_name} {display_date}"
         
         return {
             "success": True,
@@ -79,11 +78,10 @@ def predict(
             "year": year,
             "city": city,
             "day": day_name,
-            "date": date_str,
+            "date": f"{y}-{m:02d}-{d:02d}",
             "probability": round(prob, 3),
-            "confidence": confidence,
-            "result": full_message,  # هذا الحقل هو ما يقرأه تطبيق فلاتر
-            "message": full_message
+            "result": full_message, # هذا ما يظهر داخل كارت النتائج في التطبيق
+            "raw_date": display_date
         }
 
     except Exception as e:
